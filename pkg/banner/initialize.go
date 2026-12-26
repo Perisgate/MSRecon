@@ -25,7 +25,7 @@ func init() {
 
     OTHERS:
         -h,  --help			Help for MSRecon
-        -v,  --version			Version for AWE
+        -v,  --version			Version for MSRecon
     `)
 
 }
