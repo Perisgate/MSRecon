@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 )
 
 // DiscoverCaches returns candidate cache/store locations for npm, Yarn, pnpm
@@ -32,6 +31,7 @@ func DiscoverCaches() []CacheRoot {
 	npmCache := firstNonEmpty(
 		os.Getenv("npm_config_cache"),
 		os.Getenv("NPM_CONFIG_CACHE"),
+		joinIf(os.Getenv("LOCALAPPDATA"), "npm-cache"),
 		joinIf(home, ".npm"),
 	)
 	add(CacheRoot{
@@ -41,7 +41,8 @@ func DiscoverCaches() []CacheRoot {
 		Patterns: []string{
 			"_npx/*/node_modules",
 			"_cacache/tmp/*/node_modules",
-			"_cacache/tmp/*/node_modules/@*/*",
+			"_cacache/content-v2/*/*/*/*",
+			"_cacache/index-v5/*/*/*",
 		},
 	})
 
@@ -63,7 +64,7 @@ func DiscoverCaches() []CacheRoot {
 		Path:    yarnClassic,
 		Patterns: []string{
 			"v6/*/node_modules",
-			"v6/*/node_modules/@*/*",
+			"*.zip", "*/node_modules",
 		},
 	})
 
@@ -93,6 +94,8 @@ func DiscoverCaches() []CacheRoot {
 		}
 	}
 	add(CacheRoot{Manager: "pnpm", Kind: "store", Path: pnpmStore})
+	add(CacheRoot{Manager: "pnpm", Kind: "store", Path: joinIf(os.Getenv("PNPM_HOME"), "store")})
+	add(CacheRoot{Manager: "pnpm", Kind: "store", Path: joinIf(os.Getenv("XDG_DATA_HOME"), "pnpm/store")})
 
 	// pnpm global packages and pnpm's own tool store.
 	if pnpmHome := os.Getenv("PNPM_HOME"); pnpmHome != "" {
@@ -100,20 +103,20 @@ func DiscoverCaches() []CacheRoot {
 			Manager:  "pnpm",
 			Kind:     "global",
 			Path:     filepath.Join(pnpmHome, "global"),
-			Patterns: []string{"*/node_modules", "*/node_modules/@*/*"},
+			Patterns: []string{"*/node_modules"},
 		})
 	}
 	add(CacheRoot{
 		Manager:  "pnpm",
 		Kind:     "global",
 		Path:     joinIf(home, ".local/share/pnpm/global"),
-		Patterns: []string{"*/node_modules", "*/node_modules/@*/*"},
+		Patterns: []string{"*/node_modules"},
 	})
 	add(CacheRoot{
 		Manager:  "pnpm",
 		Kind:     "global",
 		Path:     joinIf(home, "Library/pnpm/global"),
-		Patterns: []string{"*/node_modules", "*/node_modules/@*/*"},
+		Patterns: []string{"*/node_modules"},
 	})
 	add(CacheRoot{
 		Manager:  "pnpm",
@@ -144,7 +147,7 @@ func DiscoverCaches() []CacheRoot {
 			Manager:  "npm",
 			Kind:     "global",
 			Path:     p,
-			Patterns: []string{"*", "@*/*"},
+			Patterns: nil,
 		})
 	}
 
@@ -154,7 +157,7 @@ func DiscoverCaches() []CacheRoot {
 			Manager:  "node",
 			Kind:     "node-path",
 			Path:     p,
-			Patterns: []string{"*", "@*/*"},
+			Patterns: nil,
 		})
 	}
 
@@ -166,6 +169,9 @@ func DiscoverCaches() []CacheRoot {
 func ProjectCacheRoots(root string) []CacheRoot {
 	root = filepath.Clean(root)
 	return []CacheRoot{
+		{Manager: "npm", Kind: "cache", Path: filepath.Join(root, ".npm")},
+		{Manager: "npm", Kind: "cache", Path: filepath.Join(root, "_cacache")},
+		{Manager: "pnpm", Kind: "store", Path: filepath.Join(root, ".pnpm-store")},
 		{
 			Manager:  "yarn",
 			Kind:     "berry-cache",
@@ -176,13 +182,13 @@ func ProjectCacheRoots(root string) []CacheRoot {
 			Manager:  "yarn",
 			Kind:     "berry-unplugged",
 			Path:     filepath.Join(root, ".yarn", "unplugged"),
-			Patterns: []string{"*/node_modules", "*/node_modules/@*/*"},
+			Patterns: []string{"*/node_modules"},
 		},
 		{
 			Manager:  "pnpm",
 			Kind:     "virtual-store",
 			Path:     filepath.Join(root, "node_modules", ".pnpm"),
-			Patterns: []string{"*/node_modules", "*/node_modules/@*/*"},
+			Patterns: []string{"*/node_modules"},
 		},
 		{
 			Manager:  "npm",
@@ -207,31 +213,4 @@ func joinIf(base, rel string) string {
 		return ""
 	}
 	return filepath.Join(base, filepath.FromSlash(rel))
-}
-
-// packageFromArchiveName extracts a best-effort package name from a Yarn
-// Berry-style archive name such as npm-foo-1.0.0.zip or
-// npm-@scope-pkg-1.0.0.zip.
-func packageFromArchiveName(base string) string {
-	name := strings.TrimSuffix(base, ".zip")
-	for _, prefix := range []string{"npm-", "yarnpkg-"} {
-		name = strings.TrimPrefix(name, prefix)
-	}
-
-	// Strip the version suffix: find the last "-" followed by a digit.
-	for i := len(name) - 1; i >= 0; i-- {
-		if name[i] == '-' && i+1 < len(name) &&
-			name[i+1] >= '0' && name[i+1] <= '9' {
-			name = name[:i]
-			break
-		}
-	}
-
-	// Yarn encodes scoped packages as "@scope-pkg"; convert to "@scope/pkg".
-	if strings.HasPrefix(name, "@") {
-		if i := strings.Index(name, "-"); i > 0 {
-			name = name[:i] + "/" + name[i+1:]
-		}
-	}
-	return name
 }

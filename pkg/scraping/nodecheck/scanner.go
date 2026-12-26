@@ -11,18 +11,21 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/bmatcuk/doublestar/v4"
 )
 
 // Scanner scans projects and package manager caches.
 type Scanner struct {
-	opts Options
+	opts   Options
+	denied map[string]bool
 }
 
 // NewScanner returns a Scanner with defaults applied.
 func NewScanner(opts Options) *Scanner {
-	return &Scanner{opts: opts.withDefaults()}
+	s := &Scanner{opts: opts.withDefaults(), denied: map[string]bool{}}
+	for _, id := range opts.SuspiciousPackages {
+		s.denied[id] = true
+	}
+	return s
 }
 
 // Options returns a copy of the scanner options.
@@ -80,6 +83,12 @@ func (s *Scanner) Scan(ctx context.Context) (Report, error) {
 	findings = dedupFindings(findings)
 	sort.Slice(findings, func(i, j int) bool {
 		if findings[i].Path == findings[j].Path {
+			if findings[i].Kind == findings[j].Kind {
+				if findings[i].Package == findings[j].Package {
+					return findings[i].Version < findings[j].Version
+				}
+				return findings[i].Package < findings[j].Package
+			}
 			return findings[i].Kind < findings[j].Kind
 		}
 		return findings[i].Path < findings[j].Path
@@ -87,7 +96,7 @@ func (s *Scanner) Scan(ctx context.Context) (Report, error) {
 
 	rep := NewReport(findings)
 	if len(errs) > 0 {
-		return rep, joinErrors(errs)
+		return rep, errors.Join(errs...)
 	}
 	return rep, nil
 }
@@ -99,7 +108,7 @@ func (s *Scanner) ScanProject(ctx context.Context, root string) ([]Finding, erro
 	}
 
 	root = filepath.Clean(root)
-	info, err := os.Stat(root)
+	info, err := os.Lstat(root)
 	if err != nil {
 		return nil, fmt.Errorf("nodecheck: stat root %q: %w", root, err)
 	}
@@ -117,10 +126,11 @@ func (s *Scanner) ScanProject(ctx context.Context, root string) ([]Finding, erro
 	}
 
 	var out []Finding
+	var issues []error
 
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
-			// Skip unreadable entries; the caller still gets partial results.
+			issues = append(issues, walkErr)
 			return nil
 		}
 		select {
@@ -128,7 +138,7 @@ func (s *Scanner) ScanProject(ctx context.Context, root string) ([]Finding, erro
 			return ctx.Err()
 		default:
 		}
-		if p == root {
+		if p == root && !isNodeModulesKind(classifyDir(d.Name())) {
 			return nil
 		}
 
@@ -138,6 +148,9 @@ func (s *Scanner) ScanProject(ctx context.Context, root string) ([]Finding, erro
 		}
 		rel = filepath.ToSlash(rel)
 		depth := strings.Count(rel, "/") + 1
+		if p == root {
+			depth = 0
+		}
 		if s.opts.MaxDepth > 0 && depth > s.opts.MaxDepth {
 			if d.IsDir() {
 				return fs.SkipDir
@@ -146,12 +159,12 @@ func (s *Scanner) ScanProject(ctx context.Context, root string) ([]Finding, erro
 		}
 
 		name := d.Name()
-		hidden := isHiddenRel(rel)
+		hidden := isHiddenRel(filepath.ToSlash(p))
 
 		// Broken symlinks inside node_modules are a common residue of a
 		// deleted package.
 		if d.Type()&os.ModeSymlink != 0 {
-			if _, statErr := os.Stat(p); statErr != nil && insideNodeModules(rel) {
+			if _, statErr := os.Stat(p); errors.Is(statErr, fs.ErrNotExist) && insideNodeModules(filepath.ToSlash(p)) {
 				out = append(out, Finding{
 					Path:    p,
 					Kind:    KindBrokenSymlink,
@@ -189,12 +202,12 @@ func (s *Scanner) ScanProject(ctx context.Context, root string) ([]Finding, erro
 
 		matched, pat, matchErr := m.MatchName(name)
 		if matchErr != nil {
-			return nil
+			return matchErr
 		}
 		if !matched {
 			matched, pat, matchErr = m.MatchPath(rel)
 			if matchErr != nil {
-				return nil
+				return matchErr
 			}
 		}
 		if !matched {
@@ -217,7 +230,10 @@ func (s *Scanner) ScanProject(ctx context.Context, root string) ([]Finding, erro
 		})
 
 		if s.opts.InspectPackages && isNodeModulesKind(kind) {
-			pkgs, _ := s.ScanNodeModulesPackages(ctx, p)
+			pkgs, e := s.ScanNodeModulesPackages(ctx, p)
+			if e != nil {
+				issues = append(issues, e)
+			}
 			out = append(out, pkgs...)
 		}
 
@@ -226,196 +242,7 @@ func (s *Scanner) ScanProject(ctx context.Context, root string) ([]Finding, erro
 		}
 		return nil
 	})
-	if err != nil {
-		return out, err
-	}
-	return out, nil
-}
-
-// ScanCaches scans package manager cache/store locations with doublestar
-// patterns.
-func (s *Scanner) ScanCaches(ctx context.Context, caches []CacheRoot) ([]Finding, error) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	if caches == nil {
-		caches = DiscoverCaches()
-	}
-
-	var (
-		out  []Finding
-		errs []error
-	)
-
-	for _, c := range caches {
-		select {
-		case <-ctx.Done():
-			return out, ctx.Err()
-		default:
-		}
-		if c.Path == "" {
-			continue
-		}
-
-		info, err := os.Stat(c.Path)
-		if err != nil || !info.IsDir() {
-			continue
-		}
-
-		source := c.Manager + ":" + c.Kind
-
-		if len(c.Patterns) == 0 {
-			out = append(out, Finding{
-				Path:    c.Path,
-				Kind:    KindCacheDir,
-				Source:  source,
-				Hidden:  true,
-				FoundAt: time.Now(),
-			})
-			continue
-		}
-
-		fsys := os.DirFS(c.Path)
-		for _, pat := range c.Patterns {
-			select {
-			case <-ctx.Done():
-				return out, ctx.Err()
-			default:
-			}
-			matches, globErr := doublestar.Glob(fsys, pat, doublestar.WithNoFollow())
-			if globErr != nil {
-				errs = append(errs, fmt.Errorf("nodecheck: glob %q in %q: %w", pat, c.Path, globErr))
-				continue
-			}
-
-			for _, rel := range matches {
-				full := filepath.Join(c.Path, filepath.FromSlash(rel))
-				fi, statErr := os.Stat(full)
-				if statErr != nil {
-					continue
-				}
-
-				kind := KindCacheDir
-				pkg := ""
-				lowerRel := strings.ToLower(rel)
-				if strings.HasSuffix(lowerRel, ".zip") {
-					kind = KindCacheArchive
-					pkg = packageFromArchiveName(filepath.Base(rel))
-				}
-				if strings.EqualFold(filepath.Base(rel), "node_modules") {
-					kind = KindNodeModules
-				}
-
-				f := Finding{
-					Path:    full,
-					Kind:    kind,
-					Source:  source,
-					Package: pkg,
-					Hidden:  true,
-					Pattern: pat,
-					Size:    fi.Size(),
-					FoundAt: time.Now(),
-				}
-				if pkg != "" && s.isSuspicious(pkg) {
-					f.Suspicious = true
-				}
-				out = append(out, f)
-
-				if s.opts.InspectPackages && kind == KindNodeModules {
-					pkgs, _ := s.ScanNodeModulesPackages(ctx, full)
-					out = append(out, pkgs...)
-				}
-			}
-		}
-	}
-
-	if len(errs) > 0 {
-		return out, joinErrors(errs)
-	}
-	return out, nil
-}
-
-// ScanNodeModulesPackages enumerates the immediate packages inside a
-// node_modules directory. It is safe to call on any directory.
-func (s *Scanner) ScanNodeModulesPackages(ctx context.Context, dir string) ([]Finding, error) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, nil // unreadable node_modules is not fatal
-	}
-
-	record := func(pkg, p string) {
-		suspicious := s.isSuspicious(pkg)
-		if !s.opts.IncludeAllPackages && !suspicious {
-			return
-		}
-		// Use a local slice via closure capture is not possible without a
-		// variable; the caller appends from the returned slice instead.
-		_ = suspicious
-		_ = p
-	}
-	_ = record
-
-	var out []Finding
-	addPkg := func(pkg, p string) {
-		suspicious := s.isSuspicious(pkg)
-		if !s.opts.IncludeAllPackages && !suspicious {
-			return
-		}
-		out = append(out, Finding{
-			Path:       p,
-			Kind:       KindPackage,
-			Source:     "project",
-			Package:    pkg,
-			Suspicious: suspicious,
-			FoundAt:    time.Now(),
-		})
-	}
-
-	for _, e := range entries {
-		select {
-		case <-ctx.Done():
-			return out, ctx.Err()
-		default:
-		}
-		name := e.Name()
-		if strings.HasPrefix(name, ".") {
-			continue // .bin, .cache, .package-lock.json, .pnpm, ...
-		}
-
-		if strings.HasPrefix(name, "@") {
-			scoped, err := os.ReadDir(filepath.Join(dir, name))
-			if err != nil {
-				continue
-			}
-			for _, se := range scoped {
-				if strings.HasPrefix(se.Name(), ".") {
-					continue
-				}
-				pkg := name + "/" + se.Name()
-				addPkg(pkg, filepath.Join(dir, name, se.Name()))
-			}
-			continue
-		}
-
-		addPkg(name, filepath.Join(dir, name))
-	}
-
-	return out, nil
-}
-
-func (s *Scanner) isSuspicious(pkg string) bool {
-	if s.opts.IsSuspicious != nil && s.opts.IsSuspicious(pkg) {
-		return true
-	}
-	for _, p := range s.opts.SuspiciousPackages {
-		if p == pkg {
-			return true
-		}
-	}
-	return false
+	return out, errors.Join(append(issues, err)...)
 }
 
 func isNodeModulesKind(k Kind) bool {
@@ -459,26 +286,18 @@ func insideNodeModules(rel string) bool {
 }
 
 func dedupFindings(in []Finding) []Finding {
-	seen := make(map[string]struct{}, len(in))
+	seen := make(map[string]int, len(in))
 	out := make([]Finding, 0, len(in))
 	for _, f := range in {
-		key := f.Path + "\x00" + string(f.Kind) + "\x00" + f.Pattern
-		if _, ok := seen[key]; ok {
+		key := f.Path + "\x00" + string(f.Kind) + "\x00" + f.Package + "\x00" + f.Version
+		if i, ok := seen[key]; ok {
+			if f.Source != "project" && (out[i].Source == "project" || f.Source < out[i].Source) {
+				out[i] = f
+			}
 			continue
 		}
-		seen[key] = struct{}{}
+		seen[key] = len(out)
 		out = append(out, f)
 	}
 	return out
-}
-
-func joinErrors(errs []error) error {
-	var b strings.Builder
-	for i, err := range errs {
-		if i > 0 {
-			b.WriteString("; ")
-		}
-		b.WriteString(err.Error())
-	}
-	return errors.New(b.String())
 }

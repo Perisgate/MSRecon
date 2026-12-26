@@ -21,6 +21,8 @@ const (
 	// for example Yarn Berry's *.zip cache.
 	KindCacheArchive Kind = "cache_archive"
 
+	KindCacheIndex Kind = "cache_index"
+
 	// KindCacheDir is a generic package manager cache or store directory.
 	KindCacheDir Kind = "cache_dir"
 
@@ -55,16 +57,18 @@ type Finding struct {
 	// "project", "npm:cache", "yarn:classic-cache", "pnpm:virtual-store", etc.
 	Source string `json:"source"`
 
-	// Package is the package name when it can be extracted from the path.
+	// Package is the package name when it can be read from metadata or inferred from the path.
 	// Scoped packages are returned as "@scope/name".
 	Package string `json:"package,omitempty"`
+
+	Version string `json:"version,omitempty"`
+	Reason  string `json:"reason,omitempty"`
 
 	// Hidden is true when the path contains a hidden path segment
 	// (a segment starting with a dot).
 	Hidden bool `json:"hidden"`
 
-	// Suspicious is true when Package matches Options.SuspiciousPackages or
-	// Options.IsSuspicious.
+	// Suspicious indicates a rule match.
 	Suspicious bool `json:"suspicious"`
 
 	// Depth is the depth relative to the scan root. Zero for cache roots.
@@ -95,8 +99,8 @@ type CacheRoot struct {
 	// Path is the cache root directory.
 	Path string `json:"path"`
 
-	// Patterns are doublestar patterns relative to Path. An empty slice means
-	// the cache root itself should be reported.
+	// Patterns are doublestar patterns relative to Path. With no patterns, report
+	// the root and apply manager-specific defaults for known cache kinds.
 	Patterns []string `json:"patterns,omitempty"`
 }
 
@@ -133,13 +137,18 @@ type Options struct {
 	// need the top-level node_modules locations.
 	PruneNodeModules bool
 
-	// SuspiciousPackages is an explicit list of package names to mark as
+	// SuspiciousPackages is a list of names or name@version values to mark as
 	// suspicious. Scoped packages use the "@scope/name" form.
 	SuspiciousPackages []string
 
 	// IsSuspicious is an optional callback for package-level classification.
-	// It is called with the package name extracted from the path.
+	// It is called with the package name read from metadata or inferred from the path.
 	IsSuspicious func(pkg string) bool
+	// CheckPackage returns a reason for a match or an empty string.
+	// Both callbacks can run concurrently.
+	CheckPackage func(name, version string) string
+	// DisableBuiltins disables the small embedded set of version advisories.
+	DisableBuiltins bool
 }
 
 // DefaultOptions returns Options suitable for a normal project + cache scan.
