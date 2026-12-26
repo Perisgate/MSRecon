@@ -1,10 +1,12 @@
 package banner
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
 
+	"charm.land/huh/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -44,9 +46,31 @@ var (
 )
 
 var RootCmd = &cobra.Command{
-	Long:    `MSRecon is a tool to detect malicious that may remain on your system even after uninstall a package.`,
-	Version: Version,
-	Run: func(cmd *cobra.Command, args []string) {
-		cmd.Help()
+	Use:   "msrecon",
+	Short: "MSRecon is a tool to detect malicious that may remain on your system even after uninstall a package.",
+
+	RunE: func(cmd *cobra.Command, args []string) error {
+
+		mode, err := SelectMode()
+		if errors.Is(err, huh.ErrUserAborted) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+
+		switch mode {
+
+		case ModeManual:
+			fmt.Println("Starting Manual Mode...")
+
+		case ModeAutoScript:
+			fmt.Println("Starting Auto Script Mode...")
+
+		default:
+			return fmt.Errorf("unknown execution mode: %s", mode)
+		}
+
+		return nil
 	},
 }
