@@ -3,7 +3,9 @@ module github.com/perisgate/msrecon
 go 1.27.5
 
 require (
+	github.com/bmatcuk/doublestar/v4 v4.10.7
 	github.com/elastic/go-sysinfo v1.16.0
+	github.com/karrick/godirwalk v1.17.0
 	github.com/klauspost/cpuid/v2 v2.4.2
 	github.com/shirou/gopsutil/v4 v4.26.11
 	github.com/spf13/cobra v1.10.2
@@ -16,7 +18,6 @@ require (
 	charm.land/huh/v2 v2.0.3 // indirect
 	charm.land/lipgloss/v2 v2.0.1 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
-	github.com/bmatcuk/doublestar/v4 v4.10.7 // indirect
 	github.com/catppuccin/go v0.2.0 // indirect
 	github.com/charmbracelet/colorprofile v0.4.2 // indirect
 	github.com/charmbracelet/ultraviolet v0.0.0-20260205113103-524a6607adb8 // indirect

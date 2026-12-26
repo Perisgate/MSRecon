@@ -4,7 +4,7 @@
 
 MSRecon is a CLI tool designed to detect malicious artifacts. If you have inadvertently installed a malicious package and subsequently removed it, you should perform a check to ensure that no remnants remain on your device. Search for `lockfiles`, `node_modules`, and `cache` to find traces left behind by malware.
 
-# Installation
+# Quick Installation
 
 MSRecon is required golang version 1.27.5 or higher. You can install it using the following command:
 
@@ -29,6 +29,8 @@ make build   #for build binary to current directory
 # and uninstall
 make uninstall #for uninstall binary from $GOPATH/bin
 ``` 
+
+And you can view details regarding the development here. [DEVELOPER](docs/DEVELOPER.md)
 
 # License
 This project is licensed under the MIT License.

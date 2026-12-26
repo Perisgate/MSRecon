@@ -11,9 +11,10 @@ func Select() (string, error) {
 		Title("Select a command").
 		Description("Use arrow keys to move and Enter to confirm").
 		Options(
-			huh.NewOption("/search", "/search"),
-			huh.NewOption("/disk", "/disk"),
-			huh.NewOption("/root", "/root"),
+			huh.NewOption("/auto", "/auto"),
+			huh.NewOption("/cache", "/cache"),
+			huh.NewOption("/system-os-files", "/system-os-files"),
+			huh.NewOption("/system-root", "/system-root"),
 		).
 		Value(&choice)
 
