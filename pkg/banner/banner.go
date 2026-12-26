@@ -4,9 +4,12 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/spf13/cobra"
 )
 
 const logo = `
+
 ███╗   ███╗███████╗██████╗ ███████╗ ██████╗ ██████╗ ███╗   ██╗
 ████╗ ████║██╔════╝██╔══██╗██╔════╝██╔════╝██╔═══██╗████╗  ██║
 ██╔████╔██║███████╗██████╔╝█████╗  ██║     ██║   ██║██╔██╗ ██║
@@ -36,6 +39,14 @@ func PrintBanner() {
 	fmt.Println()
 }
 
-func main() {
-	PrintBanner()
+var (
+	Version = "1.0.0"
+)
+
+var RootCmd = &cobra.Command{
+	Long:    `MSRecon is a tool to detect malicious that may remain on your system even after uninstall a package.`,
+	Version: Version,
+	Run: func(cmd *cobra.Command, args []string) {
+		cmd.Help()
+	},
 }

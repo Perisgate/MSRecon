@@ -1,0 +1,27 @@
+.PHONY: build install uninstall clean run help
+
+BINARY_NAME=msrecon
+
+INSTALL_PATH=$(shell go env GOPATH)/bin
+
+all: build
+
+# Build โปรแกรม
+build:
+	@echo "Building $(BINARY_NAME)..."
+	go build -o $(BINARY_NAME) ./cmd/msrecon
+	@echo "Build complete!"
+
+# ติดตั้งโปรแกรม
+install: build
+	@echo "Installing $(BINARY_NAME) to $(INSTALL_PATH)..."
+	@mkdir -p $(INSTALL_PATH)
+	@cp $(BINARY_NAME) $(INSTALL_PATH)/
+	@echo "Installation complete!"
+	@echo "You can now run: $(BINARY_NAME) -h"
+
+# ถอนการติดตั้ง
+uninstall:
+	@echo "Uninstalling $(BINARY_NAME)..."
+	@rm -f $(INSTALL_PATH)/$(BINARY_NAME)
+	@echo "Uninstall complete!"
