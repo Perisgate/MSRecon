@@ -2,7 +2,7 @@
 
 # Tool for detection malicious artifacts after uninstalling a package.
 
-MSRecon is a CLI tool designed to detect malicious artifacts. If you have inadvertently installed a malicious package and subsequently removed it, you should perform a check to ensure that no remnants remain on your device. Search for `lockfiles`, `node_modules`, and `cache` to find traces left behind by malware.
+MSRecon is a CLI tool designed to detect malicious artifacts. If you have inadvertently installed a malicious package and subsequently removed it, you should perform a check to ensure that no remnants remain on your device. Search for `lockfiles`, `Package Manager`, and `cache` to find traces left behind by malware.
 
 # Quick Installation
 
