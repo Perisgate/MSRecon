@@ -26,3 +26,8 @@ MSRecon
 │  ├─ network           #For processing and analyzing network components.
 │  └─ process           #For processing and analyzing process components.
 ```
+
+
+## Runtime monitoring
+
+See the [Rust monitor and Go streaming API](docs/DEVELOPER.md#runtime-monitoring) for build instructions and a working example.

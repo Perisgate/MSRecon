@@ -1,14 +1,15 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
+use sysinfo::System;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
+pub fn sample(system: &System) -> Vec<(&'static str, f64)> {
+    let mut values = vec![
+        ("used_bytes", system.used_memory() as f64),
+        ("swap_bytes", system.used_swap() as f64),
+    ];
+    if system.total_memory() > 0 {
+        values.push((
+            "used_pct",
+            100. * system.used_memory() as f64 / system.total_memory() as f64,
+        ));
     }
+    values
 }
