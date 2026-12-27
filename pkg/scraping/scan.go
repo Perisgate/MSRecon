@@ -15,6 +15,8 @@ import (
 )
 
 type Options struct {
+	// Progress reports the number of completed stages and the next stage name.
+	Progress           func(done, total int, stage string)
 	Root               string
 	UserCache          bool
 	System             bool
@@ -58,7 +60,20 @@ func Scan(ctx context.Context, opts Options) (Report, error) {
 	config := nodecheck.DefaultOptions()
 	config.SuspiciousPackages = opts.SuspiciousPackages
 	scanner := nodecheck.NewScanner(config)
+	total := 4
+	if opts.OSV != nil {
+		total++
+	}
+	done := 0
+	stage := func(label string) {
+		if opts.Progress != nil {
+			opts.Progress(done, total, label)
+		}
+		done++
+	}
+	stage("Packages")
 	nodes, nodeErr := detcache.Project(ctx, root, opts.UserCache, config)
+	stage("Lockfiles")
 	inv, lockErr := backlock.Scan(ctx, root)
 	evidence := map[backlock.ID][]detcache.Evidence{}
 	for _, f := range nodes.Findings {
@@ -77,6 +92,7 @@ func Scan(ctx context.Context, opts Options) (Report, error) {
 		evidence[id] = append(evidence[id], detcache.Describe(f))
 	}
 	var huntErr, queryErr error
+	stage("Persistence")
 	r.Persistence, huntErr = hunting.Scan(ctx, root, opts.System)
 	for _, f := range r.Persistence {
 		if len(f.Indicators) > 0 {
@@ -91,8 +107,10 @@ func Scan(ctx context.Context, opts Options) (Report, error) {
 		}
 	}
 	if opts.OSV != nil {
+		stage("OSV")
 		queryErr = inv.Check(ctx, opts.OSV)
 	}
+	stage("Report")
 	for _, entry := range inv.Sorted() {
 		p := Package{Entry: entry, Evidence: evidence[entry.ID], Rule: scanner.Match(entry.Name, entry.Version)}
 		hasCache, hasLocal := false, len(p.Locks) > 0

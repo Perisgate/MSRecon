@@ -10,7 +10,6 @@ import (
 	"os/user"
 	"strings"
 
-	"charm.land/huh/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -55,27 +54,7 @@ var RootCmd = &cobra.Command{
 
 	RunE: func(cmd *cobra.Command, args []string) error {
 		PrintBanner()
-		mode, err := SelectMode()
-		if errors.Is(err, huh.ErrUserAborted) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-
-		switch mode {
-
-		case ModeManual:
-			return runManual(cmd)
-
-		case ModeAutoScript:
-			fmt.Println("Starting Auto Script Mode...")
-
-		default:
-			return fmt.Errorf("unknown execution mode: %s", mode)
-		}
-
-		return nil
+		return runInteractive(cmd)
 	},
 }
 

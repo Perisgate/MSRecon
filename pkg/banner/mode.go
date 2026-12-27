@@ -13,27 +13,22 @@ const (
 	ModeAutoScript Mode = "auto"
 )
 
-func SelectMode() (Mode, error) {
-
-	var selectedMode Mode
-
-	err := huh.NewSelect[Mode]().
+func modeField(selectedMode *Mode) *huh.Select[Mode] {
+	return huh.NewSelect[Mode]().
 		Title("Select Execution Mode").
 		Options(
 			huh.NewOption("Manual", ModeManual),
-			huh.NewOption("Auto Script", ModeAutoScript),
+			huh.NewOption("Auto Scripts", ModeAutoScript),
 		).
-		Value(&selectedMode).
-		Run()
+		Value(selectedMode)
+}
+
+func SelectMode() (Mode, error) {
+	var selectedMode Mode
+	err := modeField(&selectedMode).Run()
 
 	if err != nil {
 		return "", fmt.Errorf("failed to select mode: %w", err)
-	}
-
-	if selectedMode == ModeAutoScript {
-		if _, err := Select(); err != nil {
-			return "", fmt.Errorf("failed to run auto option: %w", err)
-		}
 	}
 
 	return selectedMode, nil

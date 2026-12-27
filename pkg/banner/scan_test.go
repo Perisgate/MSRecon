@@ -29,3 +29,23 @@ func TestScanJSON(t *testing.T) {
 		t.Fatalf("%s %v", out.String(), err)
 	}
 }
+
+func TestAutoScope(t *testing.T) {
+	for _, tt := range []struct {
+		scope         string
+		cache, system bool
+	}{
+		{"project", false, false}, {"cache", true, false}, {"system", false, true}, {"full", true, true},
+	} {
+		a := autoOptions{scope: tt.scope, root: "test", binary: "monitor", watch: "demo, @scope/pkg@1.2.3"}
+		opts, binary := a.config()
+		if opts.UserCache != tt.cache || opts.System != tt.system || opts.Root != "test" || opts.OSV != nil || binary != "" || len(opts.SuspiciousPackages) != 0 {
+			t.Fatal(opts, binary)
+		}
+		a.extra = []string{"watch", "online", "runtime"}
+		opts, binary = a.config()
+		if opts.OSV == nil || binary != "monitor" || len(opts.SuspiciousPackages) != 2 || opts.SuspiciousPackages[1] != "@scope/pkg@1.2.3" {
+			t.Fatal(opts, binary)
+		}
+	}
+}
