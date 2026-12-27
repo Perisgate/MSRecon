@@ -164,3 +164,10 @@ func npmBlob(ctx context.Context, p string) (metadata, error) {
 	}
 	return metadata{}, errors.New("too many npm archive entries")
 }
+
+// Match applies the same local package rules to evidence from other scanners.
+func (s *Scanner) Match(name, version string) string {
+	var f Finding
+	s.classify(&f, metadata{Name: name, Version: version})
+	return f.Reason
+}

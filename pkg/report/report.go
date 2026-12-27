@@ -22,5 +22,5 @@ func Anomaly(target, detail string) string {
 
 // Inconclusive = แสกนไม่ครบ / เกิดข้อผิดพลาด / ไม่ฟันธง (ธงขาว)
 func Inconclusive(target, detail string) string {
-	return fmt.Sprintf("%s%s %s: %s%s", colorWhite, target, detail, colorReset)
+	return fmt.Sprintf("%s? %s: %s%s", colorWhite, target, detail, colorReset)
 }

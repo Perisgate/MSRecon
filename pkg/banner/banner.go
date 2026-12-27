@@ -54,6 +54,7 @@ var RootCmd = &cobra.Command{
 	Short: "MSRecon is a tool to detect malicious that may remain on your system even after uninstall a package.",
 
 	RunE: func(cmd *cobra.Command, args []string) error {
+		PrintBanner()
 		mode, err := SelectMode()
 		if errors.Is(err, huh.ErrUserAborted) {
 			return nil

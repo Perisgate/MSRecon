@@ -80,6 +80,11 @@ func (s *Scanner) Scan(ctx context.Context) (Report, error) {
 
 	wg.Wait()
 
+	return Merge(findings), errors.Join(errs...)
+}
+
+// Merge deduplicates project and cache results, preferring manager-specific sources.
+func Merge(findings []Finding) Report {
 	findings = dedupFindings(findings)
 	sort.Slice(findings, func(i, j int) bool {
 		if findings[i].Path == findings[j].Path {
@@ -94,11 +99,7 @@ func (s *Scanner) Scan(ctx context.Context) (Report, error) {
 		return findings[i].Path < findings[j].Path
 	})
 
-	rep := NewReport(findings)
-	if len(errs) > 0 {
-		return rep, errors.Join(errs...)
-	}
-	return rep, nil
+	return NewReport(findings)
 }
 
 // ScanProject scans one project root for node_modules and hidden variants.
