@@ -12,20 +12,20 @@ func init() {
 	RootCmd.SetHelpCommand(&cobra.Command{Hidden: true})
 
 	// ## Template
-	// RootCmd.SetUsageTemplate(`
-	// Usage:
-	//     msrecon [flags] <values>
+	RootCmd.SetUsageTemplate(`
+	Usage:
+	    msrecon [flags] <values>
 
-	// Flags:
-	// STARTS:
-	//     -t,  --template			Use template to scan your system
+	Flags:
+	STARTS:
+	    -s,  --scan     <file dir>	Use template to scan your system
 
-	// OPTIONS:
-	//     -t  , --template			Use template to scan your system
+	OPTIONS:
+	    -t  , --template			Use template to scan your system
 
-	// OTHERS:
-	//     -h,  --help			Help for MSRecon
-	//     -v,  --version			Version for MSRecon
-	// `)
+	OTHERS:
+	    -h,  --help			    Help for MSRecon
+	    -v,  --version			Version for MSRecon
+	`)
 
 }

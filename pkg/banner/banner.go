@@ -1,9 +1,13 @@
 package banner
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/signal"
+	"os/user"
 	"strings"
 
 	"charm.land/huh/v2"
@@ -50,7 +54,6 @@ var RootCmd = &cobra.Command{
 	Short: "MSRecon is a tool to detect malicious that may remain on your system even after uninstall a package.",
 
 	RunE: func(cmd *cobra.Command, args []string) error {
-
 		mode, err := SelectMode()
 		if errors.Is(err, huh.ErrUserAborted) {
 			return nil
@@ -62,7 +65,7 @@ var RootCmd = &cobra.Command{
 		switch mode {
 
 		case ModeManual:
-			fmt.Println("Starting Manual Mode...")
+			return runManual(cmd)
 
 		case ModeAutoScript:
 			fmt.Println("Starting Auto Script Mode...")
@@ -73,4 +76,91 @@ var RootCmd = &cobra.Command{
 
 		return nil
 	},
+}
+
+// currentUsername คืนชื่อผู้ใช้ของระบบปฏิบัติการ (Windows, macOS, Linux)
+func currentUsername() string {
+	if u, err := user.Current(); err == nil && u.Username != "" {
+		name := u.Username
+		// Windows จะคืนค่าเป็น DOMAIN\username จึงตัดเอาเฉพาะชื่อผู้ใช้
+		if i := strings.LastIndex(name, `\`); i >= 0 {
+			name = name[i+1:]
+		}
+		return name
+	}
+
+	// สำรอง: อ่านจาก environment variable
+	// USER ใช้บน macOS/Linux ส่วน USERNAME ใช้บน Windows
+	for _, key := range []string{"USER", "USERNAME"} {
+		if name := os.Getenv(key); name != "" {
+			return name
+		}
+	}
+
+	return "user"
+}
+
+func runManual(cmd *cobra.Command) error {
+	type inputResult struct {
+		command string
+		err     error
+	}
+
+	inputs := make(chan inputResult)
+	done := make(chan struct{})
+	defer close(done)
+
+	go func() {
+		scanner := bufio.NewScanner(cmd.InOrStdin())
+		for scanner.Scan() {
+			select {
+			case inputs <- inputResult{command: scanner.Text()}:
+			case <-done:
+				return
+			}
+		}
+		err := scanner.Err()
+		if err == nil {
+			err = io.EOF
+		}
+		select {
+		case inputs <- inputResult{err: err}:
+		case <-done:
+		}
+	}()
+
+	interrupts := make(chan os.Signal, 1)
+	signal.Notify(interrupts, os.Interrupt)
+	defer signal.Stop(interrupts)
+
+	username := currentUsername() // ดึงครั้งเดียวก่อนเข้า loop
+
+	for {
+		fmt.Fprintf(cmd.OutOrStdout(), "%s> ", username)
+		select {
+		case <-interrupts:
+			return nil
+		case result := <-inputs:
+			if errors.Is(result.err, io.EOF) {
+				<-interrupts
+				return nil
+			}
+			if result.err != nil {
+				return fmt.Errorf("failed to read CLI command: %w", result.err)
+			}
+
+			command := strings.TrimSpace(result.command)
+			if command == "" {
+				continue
+			}
+			if command == "-h" || command == "--help" || command == "msrecon -h" || command == "msrecon --help" {
+				if err := cmd.Usage(); err != nil {
+					return fmt.Errorf("failed to show CLI options: %w", err)
+				}
+				continue
+			}
+
+			fmt.Fprintf(cmd.OutOrStdout(), "Command entered: %s\n", command)
+		}
+	}
 }
