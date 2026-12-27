@@ -30,4 +30,4 @@ MSRecon
 
 ## Runtime monitoring
 
-See the [Rust monitor and Go streaming API](docs/DEVELOPER.md#runtime-monitoring) for build instructions and a working example.
+See the [Rust monitor and Go streaming API](./development/api.md) for build instructions and a working example.

@@ -32,5 +32,7 @@ make uninstall #for uninstall binary from $GOPATH/bin
 
 And you can view details regarding the development here. [DEVELOPER](docs/DEVELOPER.md)
 
+See Architecture of MSRecon [ARCHITECTURE](docs/ARCHITECTURE.md)
+
 # License
 This project is licensed under the MIT License.

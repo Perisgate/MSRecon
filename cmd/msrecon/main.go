@@ -7,7 +7,6 @@ import (
 )
 
 func main() {
-	banner.PrintBanner()
 	if err := banner.RootCmd.Execute(); err != nil {
 		os.Exit(1)
 	}
