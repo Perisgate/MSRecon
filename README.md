@@ -7,7 +7,9 @@
 
 MSRecon is a CLI tool designed to detect malicious artifacts. If you have inadvertently installed a malicious package and subsequently removed it, you should perform a check to ensure that no remnants remain on your device. Search for `lockfiles`, `Package Manager`, and `cache` to find traces left behind by malware.
 
-<img src="static/results.png" width="400">
+<p align="center">
+  <img src="static/results.png" alt="MSRecon Results" width="100%"/>
+</p>">
 
 # Quick Installation
 
