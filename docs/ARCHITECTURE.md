@@ -30,3 +30,23 @@ flowchart LR
     G --> I(["End"])
     H --> I
 ```
+
+# Collaboration Workflow
+
+```mermaid
+flowchart TD
+    A[MSRecon CLI] --> B[Scraping API]
+    B --> C[Backlock]
+    B --> D[Det-Cache]
+    D --> E[Nodecheck]
+    B --> F[Hunting]
+    F --> G[Hidden]
+    C --> H[Package Correlation]
+    E --> H
+    F --> H
+    H --> I[OSV]
+    A --> J[Rust Monitor]
+    I --> K[Report]
+    H --> K
+    J --> K
+```
