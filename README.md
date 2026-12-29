@@ -9,7 +9,7 @@ MSRecon is a CLI tool designed to detect malicious artifacts. If you have inadve
 
 <p align="center">
   <img src="static/results.png" alt="MSRecon Results" width="100%"/>
-</p>">
+</p>
 
 # Quick Installation
 
