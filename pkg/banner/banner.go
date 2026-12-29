@@ -1,12 +1,8 @@
 package banner
 
 import (
-	"bufio"
-	"errors"
 	"fmt"
-	"io"
 	"os"
-	"os/signal"
 	"os/user"
 	"strings"
 
@@ -78,69 +74,4 @@ func currentUsername() string {
 	}
 
 	return "user"
-}
-
-func runManual(cmd *cobra.Command) error {
-	type inputResult struct {
-		command string
-		err     error
-	}
-
-	inputs := make(chan inputResult)
-	done := make(chan struct{})
-	defer close(done)
-
-	go func() {
-		scanner := bufio.NewScanner(cmd.InOrStdin())
-		for scanner.Scan() {
-			select {
-			case inputs <- inputResult{command: scanner.Text()}:
-			case <-done:
-				return
-			}
-		}
-		err := scanner.Err()
-		if err == nil {
-			err = io.EOF
-		}
-		select {
-		case inputs <- inputResult{err: err}:
-		case <-done:
-		}
-	}()
-
-	interrupts := make(chan os.Signal, 1)
-	signal.Notify(interrupts, os.Interrupt)
-	defer signal.Stop(interrupts)
-
-	username := currentUsername() // ดึงครั้งเดียวก่อนเข้า loop
-
-	for {
-		fmt.Fprintf(cmd.OutOrStdout(), "%s> ", username)
-		select {
-		case <-interrupts:
-			return nil
-		case result := <-inputs:
-			if errors.Is(result.err, io.EOF) {
-				<-interrupts
-				return nil
-			}
-			if result.err != nil {
-				return fmt.Errorf("failed to read CLI command: %w", result.err)
-			}
-
-			command := strings.TrimSpace(result.command)
-			if command == "" {
-				continue
-			}
-			if command == "-h" || command == "--help" || command == "msrecon -h" || command == "msrecon --help" {
-				if err := cmd.Usage(); err != nil {
-					return fmt.Errorf("failed to show CLI options: %w", err)
-				}
-				continue
-			}
-
-			fmt.Fprintf(cmd.OutOrStdout(), "Command entered: %s\n", command)
-		}
-	}
 }
