@@ -14,14 +14,16 @@ import (
 // Evidence describes where a version was observed. An index alone does not
 // establish that the corresponding archive still exists.
 type Evidence struct {
-	Path   string `json:"path"`
-	Source string `json:"source"`
-	Kind   string `json:"kind"`
-	Reason string `json:"reason,omitempty"`
+	Path    string `json:"path"`
+	Source  string `json:"source"`
+	Kind    string `json:"kind"`
+	LogLine int    `json:"log_line,omitempty"`
+	Phase   string `json:"phase,omitempty"`
+	Reason  string `json:"reason,omitempty"`
 }
 
 func Describe(f nodecheck.Finding) Evidence {
-	e := Evidence{Path: f.Path, Source: f.Source, Kind: string(f.Kind), Reason: f.Reason}
+	e := Evidence{Path: f.Path, Source: f.Source, Kind: string(f.Kind), Reason: f.Reason, LogLine: f.LogLine, Phase: f.Phase}
 	if f.Kind == nodecheck.KindPackage {
 		switch {
 		case f.Source == "project":

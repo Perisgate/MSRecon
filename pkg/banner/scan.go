@@ -151,7 +151,7 @@ func inspect(ctx context.Context, opts scraping.Options, binary string, loader *
 			defer close(done)
 			monitorErr = monitor.Stream(ctx, monitor.Config{Binary: binary, Count: runtimeSamples}, func(r monitor.Report) error {
 				for key, resource := range r.Resources {
-					if len(resource.Domains) == 0 {
+					if len(resource.Domains) == 0 && (resource.Process == nil || resource.Process.ModuleRoot == "") {
 						delete(r.Resources, key)
 					}
 				}
@@ -168,14 +168,12 @@ func inspect(ctx context.Context, opts scraping.Options, binary string, loader *
 		<-done
 	}
 	result.Report = scan
-	for _, sample := range result.Runtime {
-		result.Alerts += len(sample.Resources)
-	}
 	err = errors.Join(err, monitorErr)
 	if err != nil {
 		result.Partial = true
 		result.Issues = err.Error()
 	}
 
+	result.SummarizeRuntime()
 	return result, err
 }

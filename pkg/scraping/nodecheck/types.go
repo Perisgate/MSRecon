@@ -22,6 +22,7 @@ const (
 	KindCacheArchive Kind = "cache_archive"
 
 	KindCacheIndex Kind = "cache_index"
+	KindNpmRun     Kind = "npm_lifecycle_result"
 
 	// KindCacheDir is a generic package manager cache or store directory.
 	KindCacheDir Kind = "cache_dir"
@@ -62,6 +63,8 @@ type Finding struct {
 	Package string `json:"package,omitempty"`
 
 	Version string `json:"version,omitempty"`
+	LogLine int    `json:"log_line,omitempty"`
+	Phase   string `json:"phase,omitempty"`
 	Reason  string `json:"reason,omitempty"`
 
 	// Hidden is true when the path contains a hidden path segment

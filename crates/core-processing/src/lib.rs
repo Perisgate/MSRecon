@@ -292,6 +292,7 @@ mod tests {
                 interpreter: true,
                 inline_code: true,
                 no_tty: Some(true),
+                module_root: None,
             }),
             events: vec!["interpreter_with_tcp"],
             ..Resource::default()

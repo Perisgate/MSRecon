@@ -18,8 +18,9 @@ import (
 
 type Result struct {
 	scraping.Report
-	Runtime []monitor.Report `json:"runtime,omitempty"`
-	Issues  string           `json:"issues,omitempty"`
+	RuntimeResources int              `json:"runtime_resources"`
+	Runtime          []monitor.Report `json:"runtime,omitempty"`
+	Issues           string           `json:"issues,omitempty"`
 }
 
 // Write preserves the JSON interface used by scripts.
@@ -68,8 +69,15 @@ func (r Result) Markdown(w io.Writer) error {
 	if r.Alerts > 0 {
 		status = "REVIEW"
 	}
+	if r.Priority > 0 {
+		status = "PRIORITY"
+	}
 	if r.Partial {
-		status = "INCOMPLETE"
+		if r.Alerts > 0 {
+			status += " · INCOMPLETE"
+		} else {
+			status = "INCOMPLETE"
+		}
 	}
 	fmt.Fprintf(d, "# MSRecon scan  ·  %s\n\n", status)
 	osv := "off"
@@ -86,38 +94,45 @@ func (r Result) Markdown(w io.Writer) error {
 		osv = fmt.Sprintf("%d/%d checked", checked, len(r.Packages))
 	}
 	d.line("Alerts  %d    Package versions  %d    Cache only  %d", r.Alerts, len(r.Packages), cacheOnly)
-	d.line("Review candidates  %d    OSV  %s    Runtime samples  %d", len(r.Persistence), osv, len(r.Runtime))
+	d.line("Priority  %d    Advisory-only versions  %d    OSV  %s    Runtime samples  %d", r.Priority, r.AdvisoryPackages, osv, len(r.Runtime))
 	if r.Partial {
 		d.heading("Incomplete checks")
+		for _, f := range r.Persistence {
+			if len(f.Limitations) > 0 {
+				d.line("%s  %s", f.Path, strings.Join(f.Limitations, ", "))
+			}
+		}
 		for _, issue := range strings.Split(r.Issues, "\n") {
 			if issue != "" {
 				d.line("%s", issue)
 			}
 		}
 	} else if r.Alerts == 0 {
-		d.line("No rule matches. This does not guarantee safety.")
+		d.line("No incident alerts. Safety is not guaranteed.")
 	}
-	// Alerting packages and persistence indicators precede routine evidence.
-	for _, priority := range []bool{true, false} {
-		title := "Package alerts"
-		if !priority {
-			title = "Other package versions"
-		}
-		shown := 0
+	for _, group := range []struct{ level, title string }{
+		{scraping.Priority, "Priority package evidence"},
+		{scraping.Review, "Packages to review"},
+		{scraping.Advisory, "OSV advisories · check dependency updates"},
+		{"", "Other package versions"},
+	} {
+		shown := false
 		for _, p := range r.Packages {
-			alert := p.Rule != "" || len(p.Advisories) > 0
-			if alert != priority {
+			level := p.Level
+			if level == "" && p.Alert() {
+				level = scraping.Review
+			}
+			if level != group.level {
 				continue
 			}
-			if shown == 0 {
-				d.heading(title)
+			if !shown {
+				d.heading(group.title)
+				shown = true
 			}
-			shown++
-			tag := ""
-			if p.CacheOnly {
-				tag = "  [cache only]"
+			d.line("%s@%s%s", p.Name, p.Version, packageLabel(p))
+			if note := response(p); note != "" {
+				d.line("  %s", note)
 			}
-			d.line("%s@%s%s", p.Name, p.Version, tag)
 			if p.Rule != "" {
 				d.line("  Rule  %s", p.Rule)
 			}
@@ -128,25 +143,30 @@ func (r Result) Markdown(w io.Writer) error {
 				d.line("  Lock  %s", lock)
 			}
 			for _, e := range p.Evidence {
-				d.line("  %s  %s", e.Kind, e.Path)
+				d.line("  %s  %s", evidenceLabel(e), e.Path)
 			}
 		}
-		shown = 0
+	}
+	for _, priority := range []bool{true, false} {
+		shown := 0
 		for _, f := range r.Persistence {
-			if (len(f.Indicators) > 0) != priority {
+			if (len(f.Rules) > 0) != priority {
 				continue
 			}
 			if shown == 0 {
 				if priority {
 					d.heading("Persistence indicators")
 				} else {
-					d.heading("Other locations to review")
+					d.heading("Other locations · context only")
 				}
 			}
 			shown++
 			d.line("%-16s  %s", f.Kind, f.Path)
 			if priority {
-				d.line("  %s", strings.Join(f.Indicators, ", "))
+				d.line("  Rules  %s", strings.Join(f.Rules, ", "))
+			}
+			if len(f.Indicators) > 0 {
+				d.line("  Context  %s", strings.Join(f.Indicators, ", "))
 			}
 		}
 	}
@@ -192,7 +212,7 @@ func (r Result) Markdown(w io.Writer) error {
 			}
 		}
 		if observations == 0 {
-			d.line("No runtime alerts in this sample window.")
+			d.line("No runtime observations in this sample window.")
 		}
 	}
 	return d.Flush()

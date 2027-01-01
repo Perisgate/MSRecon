@@ -10,6 +10,8 @@ pub struct Identity {
     pub interpreter: bool,
     pub inline_code: bool,
     pub no_tty: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub module_root: Option<String>,
 }
 
 pub struct Sample {
@@ -106,6 +108,67 @@ pub fn refresh(system: &mut System) {
     );
 }
 
+// Expose only a package directory. Never emit a command, script contents,
+// query string or the arguments passed to a script. No path is opened here.
+fn module_root(path: &std::path::Path) -> Option<String> {
+    use std::path::Component;
+    if !path.is_absolute() || path.components().any(|c| c == Component::ParentDir) {
+        return None;
+    }
+    for ancestor in path.ancestors().skip(1) {
+        if ancestor.file_name()? != "node_modules" {
+            continue;
+        }
+        let mut parts = path.strip_prefix(ancestor).ok()?.iter();
+        let first = parts.next()?.to_str()?;
+        if first.starts_with('.') {
+            return None;
+        }
+        let mut dir = ancestor.join(first);
+        if first.starts_with('@') {
+            dir.push(parts.next()?);
+        }
+        parts.next()?;
+        return Some(dir.to_str()?.to_owned());
+    }
+    None
+}
+
+fn node_script(name: &str, args: &[std::ffi::OsString]) -> Option<String> {
+    if !name.eq_ignore_ascii_case("node") && !name.eq_ignore_ascii_case("node.exe") {
+        return None;
+    }
+    let path = std::path::Path::new(args.get(1)?);
+    if !matches!(path.extension()?.to_str()?, "js" | "cjs" | "mjs") {
+        return None;
+    }
+    module_root(path)
+}
+
+#[cfg(unix)]
+#[test]
+fn only_absolute_package_paths_are_linked() {
+    let argv = [
+        "node".into(),
+        "/app/node_modules/@scope/pkg/bin/cli.js".into(),
+        "SECRET".into(),
+    ];
+    assert_eq!(
+        node_script("node", &argv).as_deref(),
+        Some("/app/node_modules/@scope/pkg")
+    );
+    assert!(node_script("bash", &argv).is_none());
+    assert!(node_script("node", &["node".into(), "-e".into(), argv[1].clone()]).is_none());
+    for s in [
+        "./node_modules/a/run.js",
+        "/x/node_modules/.bin/demo",
+        "/x/node_modules/a/../b/run.js",
+        "/x/node_modules/@scope/file.js",
+    ] {
+        assert!(module_root(std::path::Path::new(s)).is_none());
+    }
+}
+
 pub fn sample(system: &System) -> impl Iterator<Item = Sample> + '_ {
     system.processes().values().map(|p| {
         let pid = p.pid().as_u32();
@@ -123,6 +186,10 @@ pub fn sample(system: &System) -> impl Iterator<Item = Sample> + '_ {
                 pid,
                 ppid: p.parent().map(|v| v.as_u32()),
                 started_unix: p.start_time(),
+                module_root: p
+                    .exe()
+                    .and_then(module_root)
+                    .or_else(|| node_script(&name, p.cmd())),
                 name,
                 interpreter,
                 inline_code,

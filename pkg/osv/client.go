@@ -15,10 +15,11 @@ type Package struct {
 }
 
 type Vulnerability struct {
-	ID      string   `json:"id"`
-	Summary string   `json:"summary"`
-	Details string   `json:"details"`
-	Aliases []string `json:"aliases"`
+	Withdrawn string   `json:"withdrawn,omitempty"`
+	ID        string   `json:"id"`
+	Summary   string   `json:"summary"`
+	Details   string   `json:"details"`
+	Aliases   []string `json:"aliases"`
 }
 
 type queryRequest struct {

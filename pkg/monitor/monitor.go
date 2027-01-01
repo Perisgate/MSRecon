@@ -21,6 +21,7 @@ type Config struct {
 }
 
 type Process struct {
+	ModuleRoot  string  `json:"module_root,omitempty"`
 	PID         uint32  `json:"pid"`
 	PPID        *uint32 `json:"ppid"`
 	StartedUnix uint64  `json:"started_unix"`

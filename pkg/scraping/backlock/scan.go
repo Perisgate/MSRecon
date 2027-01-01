@@ -55,7 +55,19 @@ func (inv Inventory) Check(ctx context.Context, q Queryer) error {
 			continue
 		}
 		v, err := q.Query(ctx, "npm", e.Name, e.Version)
-		e.Advisories = v
+		seen := map[string]bool{}
+		e.Advisories = nil
+		for _, item := range v {
+			if item.Withdrawn != "" || seen[item.ID] {
+				continue
+			}
+			if item.ID == "" {
+				err = errors.Join(err, errors.New("OSV record missing ID"))
+				continue
+			}
+			seen[item.ID] = true
+			e.Advisories = append(e.Advisories, item)
+		}
 		e.Checked = err == nil
 		if err != nil {
 			issues = append(issues, fmt.Errorf("OSV %s@%s: %w", e.Name, e.Version, err))

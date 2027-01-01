@@ -19,6 +19,22 @@ type metadata struct {
 	Version string
 }
 
+// KnownRelease maps exact releases to reviewed reports. The scope describes
+// where the payload was reported to act, independent of where we found a name.
+func KnownRelease(name, version string) (advisory, scope string) {
+	switch name + "@" + version {
+	case "chalk@5.6.1":
+		return "GHSA-2v46-p5h4-248w", "browser"
+	case "debug@4.4.2":
+		return "GHSA-4x49-vf9v-38px", "browser"
+	case "axios@1.14.1", "axios@0.30.4":
+		return "GHSA-fw8c-xr5c-95f9", "host"
+	case "ua-parser-js@0.7.29", "ua-parser-js@0.8.0", "ua-parser-js@1.0.0":
+		return "GHSA-pjwm-rvh2-c87w", "host"
+	}
+	return "", ""
+}
+
 func (s *Scanner) classify(f *Finding, m metadata) {
 	f.Package, f.Version = m.Name, m.Version
 	if m.Name == "" {
@@ -26,14 +42,7 @@ func (s *Scanner) classify(f *Finding, m metadata) {
 	}
 	id := m.Name + "@" + m.Version
 	if !s.opts.DisableBuiltins {
-		switch id {
-		case "chalk@5.6.1":
-			f.Reason = "GHSA-2v46-p5h4-248w"
-		case "debug@4.4.2":
-			f.Reason = "GHSA-4x49-vf9v-38px"
-		case "axios@1.14.1", "axios@0.30.4":
-			f.Reason = "GHSA-fw8c-xr5c-95f9"
-		}
+		f.Reason, _ = KnownRelease(m.Name, m.Version)
 	}
 	if f.Reason == "" && s.opts.CheckPackage != nil {
 		f.Reason = s.opts.CheckPackage(m.Name, m.Version)

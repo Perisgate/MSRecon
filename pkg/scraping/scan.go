@@ -26,18 +26,26 @@ type Options struct {
 
 type Package struct {
 	*backlock.Entry
-	Evidence  []detcache.Evidence `json:"evidence,omitempty"`
-	Rule      string              `json:"rule,omitempty"`
-	CacheOnly bool                `json:"cache_only,omitempty"`
+	Evidence         []detcache.Evidence `json:"evidence,omitempty"`
+	Rule             string              `json:"rule,omitempty"`
+	Level            string              `json:"level,omitempty"`
+	Basis            string              `json:"basis,omitempty"`
+	Exposure         string              `json:"exposure,omitempty"`
+	Scope            string              `json:"scope,omitempty"`
+	RuntimeProcesses []string            `json:"runtime_processes,omitempty"`
+	CacheOnly        bool                `json:"cache_only,omitempty"`
 }
 
 type Report struct {
-	Packages    []Package           `json:"packages"`
-	Artifacts   []nodecheck.Finding `json:"artifacts,omitempty"`
-	Persistence []hunting.Finding   `json:"candidates,omitempty"`
-	Alerts      int                 `json:"alerts"`
-	OSVEnabled  bool                `json:"osv_enabled"`
-	Partial     bool                `json:"partial"`
+	Packages          []Package           `json:"packages"`
+	Artifacts         []nodecheck.Finding `json:"artifacts,omitempty"`
+	Persistence       []hunting.Finding   `json:"candidates,omitempty"`
+	LimitedCandidates int                 `json:"limited_candidates"`
+	Priority          int                 `json:"priority"`
+	AdvisoryPackages  int                 `json:"advisory_packages"`
+	Alerts            int                 `json:"alerts"`
+	OSVEnabled        bool                `json:"osv_enabled"`
+	Partial           bool                `json:"partial"`
 }
 
 // Scan is local unless an OSV client is supplied. Keep the report even on errors.
@@ -83,7 +91,7 @@ func Scan(ctx context.Context, opts Options) (Report, error) {
 		id := backlock.ID{Name: f.Package, Version: f.Version}
 		if !id.Valid() {
 			r.Artifacts = append(r.Artifacts, f)
-			if f.Suspicious || f.Kind == nodecheck.KindBrokenSymlink || f.Kind == nodecheck.KindNodeModulesHidden {
+			if f.Suspicious {
 				r.Alerts++
 			}
 			continue
@@ -95,15 +103,19 @@ func Scan(ctx context.Context, opts Options) (Report, error) {
 	stage("Persistence")
 	r.Persistence, huntErr = hunting.Scan(ctx, root, opts.System)
 	for _, f := range r.Persistence {
-		if len(f.Indicators) > 0 {
-			r.Alerts++
+		if len(f.Limitations) > 0 {
+			r.LimitedCandidates++
 		}
 		if f.Kind == "lifecycle" {
 			id := backlock.ID{Name: f.Package, Version: f.Version}
 			if id.Valid() {
 				inv.Include(id)
-				evidence[id] = append(evidence[id], detcache.Evidence{Path: f.Path, Kind: f.Kind, Source: "hunting", Reason: strings.Join(f.Indicators, ",")})
+				evidence[id] = append(evidence[id], detcache.Evidence{Path: f.Path, Kind: f.Kind, Source: "hunting", Reason: strings.Join(f.Rules, ",")})
+				continue
 			}
+		}
+		if len(f.Rules) > 0 {
+			r.Alerts++
 		}
 	}
 	if opts.OSV != nil {
@@ -113,24 +125,19 @@ func Scan(ctx context.Context, opts Options) (Report, error) {
 	stage("Report")
 	for _, entry := range inv.Sorted() {
 		p := Package{Entry: entry, Evidence: evidence[entry.ID], Rule: scanner.Match(entry.Name, entry.Version)}
-		hasCache, hasLocal := false, len(p.Locks) > 0
-		for _, e := range p.Evidence {
-			if detcache.IsCache(e) {
-				hasCache = true
-			} else if e.Kind != "lifecycle" {
-				hasLocal = true
-			}
-			if e.Reason != "" && p.Rule == "" && e.Kind != "lifecycle" {
-				p.Rule = e.Reason
-			}
+		p.assess()
+		if p.Level == Priority {
+			r.Priority++
 		}
-		p.CacheOnly = hasCache && !hasLocal
-		if len(p.Advisories) > 0 || p.Rule != "" {
+		if p.Alert() {
 			r.Alerts++
+		}
+		if p.Level == Advisory {
+			r.AdvisoryPackages++
 		}
 		r.Packages = append(r.Packages, p)
 	}
 	err = errors.Join(nodeErr, lockErr, huntErr, queryErr, ctx.Err())
-	r.Partial = err != nil
+	r.Partial = err != nil || r.LimitedCandidates > 0
 	return r, err
 }

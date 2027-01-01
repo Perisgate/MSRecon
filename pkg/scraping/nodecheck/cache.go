@@ -40,6 +40,7 @@ func DiscoverCaches() []CacheRoot {
 		Path:    npmCache,
 		Patterns: []string{
 			"_npx/*/node_modules",
+			"_logs/*-debug*.log",
 			"_cacache/tmp/*/node_modules",
 			"_cacache/content-v2/*/*/*/*",
 			"_cacache/index-v5/*/*/*",

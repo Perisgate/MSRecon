@@ -51,7 +51,7 @@ func TestCorrelation(t *testing.T) {
 		t.Fatalf("%+v %v %v", r, err, q.calls)
 	}
 	p := r.Packages[0]
-	if len(p.Locks) != 2 || !p.Checked || len(p.Advisories) != 1 || len(p.Evidence) != 3 || p.CacheOnly || r.Alerts != 2 {
+	if len(p.Locks) != 2 || !p.Checked || len(p.Advisories) != 1 || len(p.Evidence) != 3 || p.CacheOnly || r.Alerts != 0 || r.AdvisoryPackages != 1 || p.Level != scraping.Advisory {
 		t.Fatalf("%+v %+v", p, r)
 	}
 	b, _ := json.Marshal(r)
@@ -95,7 +95,7 @@ func TestPersistence(t *testing.T) {
 		"etc/cron.d/x":                                                        "test", "etc/ld.so.preload": "test", ".profile": "echo hi", "dev/shm/.sysd": "test",
 	})
 	r, err := scraping.Scan(t.Context(), scraping.Options{Root: root})
-	if err != nil || len(r.Persistence) != 10 || r.Alerts != 2 {
+	if err != nil || len(r.Persistence) != 10 || r.Alerts != 1 {
 		t.Fatalf("%+v %v", r, err)
 	}
 }

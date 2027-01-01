@@ -83,7 +83,7 @@ func classify(path string, executable bool) string {
 		return "preload"
 	case strings.HasSuffix(p, "/.ssh/authorized_keys"):
 		return "ssh_keys"
-	case name == "package.json" && has("/node_modules/", "/.node_modules/"):
+	case name == "package.json" && isDependencyManifest(p):
 		return "lifecycle"
 	case has("/site-packages/") && (ext == ".pth" || name == "sitecustomize.py" || name == "usercustomize.py"):
 		return "python_startup"
@@ -97,6 +97,18 @@ func classify(path string, executable bool) string {
 	return ""
 }
 
+// Nested fixtures and generated subdirectories inside a dependency often have
+// their own package.json. Only the package root defines its install hooks.
+func isDependencyManifest(p string) bool {
+	dir := filepath.Dir(p)
+	parent := filepath.Dir(dir)
+	if strings.HasPrefix(filepath.Base(parent), "@") {
+		parent = filepath.Dir(parent)
+	}
+	name := filepath.Base(parent)
+	return name == "node_modules" || name == ".node_modules"
+}
+
 // Scan uses paths relative to root for project scans. System adds known OS paths.
 func Scan(ctx context.Context, root string, system bool) ([]Candidate, error) {
 	var out []Candidate
@@ -107,14 +119,24 @@ func Scan(ctx context.Context, root string, system bool) ([]Candidate, error) {
 			OnError: func(_ string, err error) error { issues = append(issues, err); return nil },
 		}, func(e direx.Entry) error {
 			path := e.Path
-			if !host {
+			var kind string
+			if host {
+				kind = classify(path, false)
+			} else {
 				rel, err := filepath.Rel(root, path)
 				if err != nil {
 					return err
 				}
 				path = filepath.Join(filepath.Base(root), rel)
+				switch {
+				case rel == "package.json":
+					kind = "project_lifecycle"
+				case filepath.ToSlash(filepath.Dir(rel)) == ".github/workflows" && (filepath.Ext(rel) == ".yaml" || filepath.Ext(rel) == ".yml"):
+					kind = "ci_workflow"
+				default:
+					kind = classify(path, false)
+				}
 			}
-			kind := classify(path, false)
 			if kind == "" && e.Kind == direx.File && classify(path, true) != "" {
 				fi, err := os.Lstat(e.Path)
 				if err != nil {

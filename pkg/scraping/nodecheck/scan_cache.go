@@ -70,7 +70,7 @@ func (s *Scanner) ScanCaches(ctx context.Context, caches []CacheRoot) ([]Finding
 			case source == "pnpm:store":
 				c.Patterns = []string{"v*/files/*/*-index.json", "files/*/*-index.json", "v*/index/*/*.json", "index/*/*.json"}
 			case source == "npm:cache":
-				c.Patterns = []string{"**/content-v2/*/*/*/*", "**/index-v5/*/*/*", "**/node_modules"}
+				c.Patterns = []string{"_logs/*-debug*.log", "**/content-v2/*/*/*/*", "**/index-v5/*/*/*", "**/node_modules"}
 			case c.Manager == "yarn":
 				c.Patterns = []string{"**/*.zip", "**/node_modules"}
 			default:
@@ -141,6 +141,13 @@ func (s *Scanner) ScanCaches(ctx context.Context, caches []CacheRoot) ([]Finding
 			f.Size = fi.Size()
 			var m metadata
 			switch {
+			case source == "npm:cache" && strings.HasPrefix(rel, "_logs/"):
+				runs, err := s.npmRuns(ctx, f)
+				out = append(out, runs...)
+				if err != nil {
+					issues = append(issues, fmt.Errorf("%s: %w", p, err))
+				}
+				return nil
 			case strings.HasSuffix(rel, ".zip"):
 				f.Kind = KindCacheArchive
 				m, e = yarnZip(ctx, p)

@@ -8,16 +8,21 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/perisgate/msrecon/pkg/scraping/hidden"
+	"go.yaml.in/yaml/v3"
 )
 
 type Finding struct {
 	hidden.Candidate
-	Indicators []string `json:"indicators,omitempty"`
-	Package    string   `json:"package,omitempty"`
-	Version    string   `json:"version,omitempty"`
+	inspected   map[string]bool
+	Limitations []string `json:"limitations,omitempty"`
+	Rules       []string `json:"rules,omitempty"`
+	Indicators  []string `json:"indicators,omitempty"`
+	Package     string   `json:"package,omitempty"`
+	Version     string   `json:"version,omitempty"`
 }
 
 func inspect(c hidden.Candidate) (Finding, error) {
@@ -50,49 +55,62 @@ func inspect(c hidden.Candidate) (Finding, error) {
 	if len(data) > limit {
 		return f, errors.New("inspection limit exceeded (4 MiB)")
 	}
-	text := string(data)
-	if c.Kind == "lifecycle" {
+	switch c.Kind {
+	case "lifecycle", "project_lifecycle":
 		var p struct {
 			Name, Version string
 			Scripts       map[string]json.RawMessage
 		}
 		if err = json.Unmarshal(data, &p); err != nil {
-			return f, err
+			return f, errors.New("invalid package manifest")
 		}
-		text = ""
-		for _, name := range []string{"preinstall", "install", "postinstall", "prepare"} {
+		found := false
+		for _, name := range []string{"preinstall", "install", "postinstall", "preprepare", "prepare", "postprepare", "prepublish"} {
+			raw := p.Scripts[name]
+			if len(raw) == 0 {
+				continue
+			}
 			var command string
-			if raw := p.Scripts[name]; raw != nil {
-				if err := json.Unmarshal(raw, &command); err != nil {
-					return f, err
-				}
-				if command != "" {
-					text += command + "\n"
-				}
+			if err = json.Unmarshal(raw, &command); err != nil {
+				return f, errors.New("invalid lifecycle command")
+			}
+			if command != "" {
+				found = true
+				f.shell(command, 0)
 			}
 		}
-		if text == "" {
+		if !found {
 			return Finding{}, nil
 		}
-		f.Package, f.Version = p.Name, p.Version
-	}
-	text = strings.ToLower(text)
-	for _, rule := range []struct {
-		label  string
-		tokens []string
-	}{
-		{"temporary_path", []string{"/tmp/", "/dev/shm/", "%temp%", "\\appdata\\local\\temp"}},
-		{"network_fetch", []string{"curl ", "wget ", "invoke-webrequest", "downloadstring(", "invoke-restmethod"}},
-		{"encoded_command", []string{"-encodedcommand ", "base64 -d", "base64 --decode", "frombase64string("}},
-		{"inline_execution", []string{"node -e ", "python -c ", "python3 -c ", "bash -c ", "sh -c ", "eval "}},
-	} {
-		for _, token := range rule.tokens {
-			if strings.Contains(text, token) {
-				f.Indicators = append(f.Indicators, rule.label)
-				break
+		if c.Kind == "lifecycle" {
+			f.Package, f.Version = p.Name, p.Version
+		}
+	case "ci_workflow":
+		var workflow struct {
+			Jobs map[string]struct{ Steps []struct{ Run string } }
+		}
+		if err := yaml.Unmarshal(data, &workflow); err != nil {
+			return f, errors.New("could not parse workflow steps")
+		}
+		for _, job := range workflow.Jobs {
+			for _, step := range job.Steps {
+				f.shell(step.Run, 0)
 			}
 		}
+	case "systemd", "autostart", "cron", "preload":
+		for line := range strings.SplitSeq(string(data), "\n") {
+			f.startup(strings.TrimSpace(line))
+		}
+	case "shell_profile", "git_hook":
+		f.shell(string(data), 0)
+	default:
+		// Non-shell formats are inventory only unless we can identify a command.
+		f.observeText(string(data))
 	}
+	f.inspected = nil
+	slices.Sort(f.Limitations)
+	slices.Sort(f.Indicators)
+	slices.Sort(f.Rules)
 	return f, nil
 }
 

@@ -3,13 +3,11 @@
 
 >**DISCLAIMER** This is still a work in progress, so the results shouldn't be trusted yet.
 
-# Tool for detection malicious artifacts after uninstalling a package.
+# MSRecon
 
-MSRecon is a CLI tool designed to detect malicious artifacts. If you have inadvertently installed a malicious package and subsequently removed it, you should perform a check to ensure that no remnants remain on your device. Search for `lockfiles`, `Package Manager`, and `cache` to find traces left behind by malware.
+Investigate a potentially malicious npm dependency after removal. MSRecon checks packages, lockfiles, caches, npm lifecycle results, startup locations and CI scripts. It can correlate those observations with a local runtime sample.
 
-<p align="center">
-  <img src="static/results.png" alt="MSRecon Results" width="100%"/>
-</p>
+**A dependency vulnerability, a cached download and evidence of an install script running call for different responses.** The [triage guide](docs/TRIAGE.md) explains the evidence behind each status and how to respond on a workstation or CI runner.
 
 # Quick Installation
 
@@ -26,7 +24,7 @@ msrecon scan /path/to/project --user-cache
 msrecon scan /path/to/project --watch 'example@1.2.3' --json
 ```
 
-Scans are local by default. Add `--osv` to send discovered npm names and versions to OSV. See the [scan guide](docs/Start.md) for to see more details.
+Scans are local by default. Add `--osv` to send discovered npm names and versions to OSV. See the [scan guide](docs/Start.md) for more details.
 
 # Development
 For developers, you can clone the repository and build it using the following commands:
